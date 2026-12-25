@@ -15,13 +15,11 @@
 package demo
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"log"
 	"time"
 
-	"github.com/minio/madmin-go/v3"
 	minio "github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/minio/minio-go/v7/pkg/notification"
@@ -50,13 +48,7 @@ var MinioSetupCmd = &cobra.Command{
 			return fmt.Errorf("failed to create MinIO client: %w", err)
 		}
 
-		adminClient, err := madmin.NewWithOptions(minioEndpoint, &madmin.Options{
-		Creds:  credentials.NewStaticV4(minioAccessKey, minioSecretKey, ""),
-		Secure: false,
-	})
-		if err != nil {
-			return fmt.Errorf("failed to create MinIO admin client: %w", err)
-		}
+		adminClient := newMinioAdmin(minioEndpoint, minioAccessKey, minioSecretKey, false)
 
 		log.Println("Creating bucket:", minioBucketName)
 		err = minioClient.MakeBucket(context.Background(), minioBucketName, minio.MakeBucketOptions{})
@@ -70,13 +62,13 @@ var MinioSetupCmd = &cobra.Command{
 
 		log.Println("Configuring webhook notification...")
 		webhookConfig := fmt.Sprintf("notify_webhook:test endpoint=\"%s\"", minioWebhookEndpoint)
-		err = adminClient.SetConfig(context.Background(), bytes.NewReader([]byte(webhookConfig)))
+		err = adminClient.setConfigKV(context.Background(), webhookConfig)
 		if err != nil {
 			return fmt.Errorf("failed to set webhook config: %w", err)
 		}
 
 		log.Println("Restarting MinIO service...")
-		err = adminClient.ServiceRestartV2(context.Background())
+		err = adminClient.restart(context.Background())
 		if err != nil {
 			log.Printf("Warning: Failed to restart service (this might be expected in some setups): %v", err)
 		}
